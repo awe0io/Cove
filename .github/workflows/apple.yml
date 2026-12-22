@@ -55,4 +55,5 @@ jobs:
             -derivedDataPath build/DerivedData \
             ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=NO \
+            -IDEBuildingContinueBuildingAfterErrors=YES \
             build | { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }

@@ -4,7 +4,7 @@ import Observation
 
 /// 登录着的账号和它的接口。换账号就换一个新的。
 @MainActor final class ActiveAccount: Identifiable {
-    let id = UUID()
+    let id: UUID
     let server: ServerAddress
     let user: User
     let client: CloudreveClient
@@ -13,12 +13,13 @@ import Observation
     fileprivate init(_ account: StoredAccount, changed: @escaping @MainActor @Sendable (UUID, TokenPair?) -> Void) {
         server = account.server
         user = account.user
-        let id = id
+        let accountID = UUID()
+        id = accountID
         let anonymous = CloudreveClient(server: account.server)
         session = TokenSession(
             account.tokens,
             refresh: { try await anonymous.refresh($0) },
-            changed: { await changed(id, $0) }
+            changed: { await changed(accountID, $0) }
         )
         client = anonymous.authenticated(by: session)
     }

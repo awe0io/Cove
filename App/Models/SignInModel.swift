@@ -76,10 +76,10 @@ import Observation
         } catch let error as CloudreveError {
             await recover(from: error)
         } catch let error as ServerAddress.Problem {
-            fail(switch error {
-            case .empty, .malformed: "地址不对，应该像 cloud.example.com"
-            case .insecureRemote: "这个地址没有加密，密码会被别人看到。请改用 https"
-            })
+            switch error {
+            case .empty, .malformed: fail("地址不对，应该像 cloud.example.com")
+            case .insecureRemote: fail("这个地址没有加密，密码会被别人看到。请改用 https")
+            }
         } catch {
             fail(CloudreveError.unreachable.userMessage)
         }

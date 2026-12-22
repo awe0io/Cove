@@ -157,10 +157,12 @@ private struct Shake: ViewModifier {
         content.keyframeAnimator(initialValue: CGFloat.zero, trigger: enabled ? trigger : 0) { view, x in
             view.offset(x: x)
         } keyframes: { _ in
-            CubicKeyframe(-8, duration: 0.07)
-            CubicKeyframe(7, duration: 0.07)
-            CubicKeyframe(-4, duration: 0.07)
-            CubicKeyframe(0, duration: 0.07)
+            KeyframeTrack {
+                CubicKeyframe(-8, duration: 0.07)
+                CubicKeyframe(7, duration: 0.07)
+                CubicKeyframe(-4, duration: 0.07)
+                CubicKeyframe(0, duration: 0.07)
+            }
         }
     }
 }
