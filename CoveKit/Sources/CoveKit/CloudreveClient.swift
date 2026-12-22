@@ -123,8 +123,8 @@ public struct CloudreveClient: Sendable {
 
     // MARK: 请求
 
-    private func value<Value: Decodable>(
-        _ method: String, _ path: String, query: [(String, String)] = [], body: [String: String]? = nil
+    func value<Value: Decodable>(
+        _ method: String, _ path: String, query: [(String, String)] = [], body: (any Encodable)? = nil
     ) async throws -> Value {
         let reply = try await reply(method, path, query: query, body: body.map { try JSONEncoder().encode($0) })
         let head = try head(of: reply)
@@ -132,7 +132,7 @@ public struct CloudreveClient: Sendable {
         return try decode(reply)
     }
 
-    private func perform(_ method: String, _ path: String, body: [String: String]? = nil) async throws {
+    func perform(_ method: String, _ path: String, body: (any Encodable)? = nil) async throws {
         let head = try head(of: try await reply(method, path, body: body.map { try JSONEncoder().encode($0) }))
         guard head.code == 0 else { throw head.error }
     }

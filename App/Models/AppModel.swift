@@ -8,6 +8,7 @@ import Observation
     let server: ServerAddress
     let user: User
     let client: CloudreveClient
+    let actions: FileActions
     fileprivate let session: TokenSession
 
     fileprivate init(_ account: StoredAccount, changed: @escaping @MainActor @Sendable (UUID, TokenPair?) -> Void) {
@@ -22,6 +23,7 @@ import Observation
             changed: { await changed(accountID, $0) }
         )
         client = anonymous.authenticated(by: session)
+        actions = FileActions(client: client)
     }
 }
 
@@ -50,6 +52,8 @@ import Observation
         self.account = nil
         store.clear()
         Task {
+            // 还在等撤销的删除先发出去，令牌作废后就没机会了。
+            await account.actions.settle()
             // 通知服务器作废；连不上也不拦着退出。
             guard let token = await account.session.end() else { return }
             try? await CloudreveClient(server: account.server).signOut(refreshToken: token)

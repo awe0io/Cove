@@ -30,6 +30,7 @@ public enum CloudreveError: Error, Equatable, Sendable {
             case 40022: "验证码不对，请重新输入"
             case 40023: "登录等待太久，请重新输入密码"
             case 40026, 40027: "图片验证码不对，请重新输入"
+            case 40052: "这个名字不能用，换一个试试"
             case 40051: "网盘空间不够了"
             case 40073: "文件正在被别处使用，请稍后再试"
             case 40081: "有几项没有成功"
