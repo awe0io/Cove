@@ -9,6 +9,12 @@ public enum CloudreveError: Error, Equatable, Sendable {
     case unreachable
     /// 回来的不是 Cloudreve 的格式（比如被反向代理换成了网页）。
     case invalidResponse(status: Int)
+    /// 下载回来的大小对不上，不完整。
+    case incompleteDownload
+    /// 接口通，但放文件的那个地址连不上：多半是服务器的“站点地址”或对象存储没设对。
+    case contentUnreachable(host: String)
+    /// 手机空间不够，还差这么多字节。
+    case notEnoughSpace(missing: Int64)
 
     public var code: Int? {
         if case .server(let code, _, _) = self { code } else { nil }
@@ -19,6 +25,9 @@ public enum CloudreveError: Error, Equatable, Sendable {
         case .signedOut: "登录已失效，请重新登录"
         case .unreachable: "连不上服务器"
         case .invalidResponse: "服务器返回的内容看不懂，请检查地址"
+        case .incompleteDownload: "文件没有下载完整，请重试"
+        case .contentUnreachable(let host): "连不上存放文件的地址（\(host)），请检查网络或服务器的站点地址"
+        case .notEnoughSpace(let missing): "手机空间不够，还差 \(ByteCountFormatter.string(fromByteCount: missing, countStyle: .file))"
         case .server(let code, let message, _):
             switch code {
             case 403, 40007: "没有权限这样做"
@@ -32,6 +41,7 @@ public enum CloudreveError: Error, Equatable, Sendable {
             case 40026, 40027: "图片验证码不对，请重新输入"
             case 40052: "这个名字不能用，换一个试试"
             case 40051: "网盘空间不够了"
+            case 40077: "文件内容已经不在了"
             case 40073: "文件正在被别处使用，请稍后再试"
             case 40081: "有几项没有成功"
             default: message.isEmpty ? "服务器出错了（\(code)）" : "服务器出错了：\(message)（\(code)）"

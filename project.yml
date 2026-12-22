@@ -44,6 +44,9 @@ targets:
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: 连接你放在家里或公司局域网中的 Cloudreve 服务器。
+        NSPhotoLibraryAddUsageDescription: 把网盘里的照片和视频存到你的相册。
+        UIBackgroundModes:
+          - audio
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UISupportedInterfaceOrientations:

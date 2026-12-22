@@ -10,11 +10,7 @@ struct FileRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.title2)
-                .foregroundStyle(file.isFolder ? Color.accentColor : Color.secondary)
-                .frame(width: 32)
-                .accessibilityHidden(true)
+            FileIcon(file: file)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name ?? file.name).lineLimit(1).truncationMode(.middle)
                 Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
@@ -30,18 +26,53 @@ struct FileRow: View {
         if file.isUploading { return "正在上传" }
         return file.isFolder ? time : "\(time) · \(file.size.formatted(.byteCount(style: .file)))"
     }
+}
 
-    private var icon: String {
-        if file.isFolder { return "folder.fill" }
-        return switch (file.name as NSString).pathExtension.lowercased() {
-        case "jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "bmp", "tiff", "svg", "raw", "dng": "photo"
-        case "mp4", "mov", "mkv", "avi", "webm", "m4v", "ts", "flv": "film"
-        case "mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "ape": "music.note"
-        case "zip", "rar", "7z", "tar", "gz", "xz", "bz2", "zst": "doc.zipper"
-        case "pdf", "doc", "docx", "txt", "md", "pages", "rtf": "doc.text"
-        case "xls", "xlsx", "csv", "numbers": "tablecells"
-        case "ppt", "pptx", "key": "rectangle.on.rectangle"
-        default: "doc"
+extension EnvironmentValues {
+    @Entry var fileCache: FileCache?
+}
+
+/// 图片和视频显示缩略图，别的按类型给图标。
+struct FileIcon: View {
+    let file: RemoteFile
+    @Environment(\.fileCache) private var cache
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let thumbnail = thumbnail ?? cache?.readyThumbnail(of: file) {
+                Image(uiImage: thumbnail).resizable().scaledToFill()
+                    .frame(width: 40, height: 40)
+                    .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        if file.fileKind == .video {
+                            Image(systemName: "play.fill").font(.caption).foregroundStyle(.white).shadow(radius: 2)
+                        }
+                    }
+            } else {
+                Image(systemName: file.isFolder ? "folder.fill" : file.fileKind.image)
+                    .font(.title2)
+                    .foregroundStyle(file.isFolder ? Color.accentColor : Color.secondary)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .accessibilityHidden(true)
+        // 滑走时任务会取消，不再占着名额。
+        .task(id: file.primaryEntity) { thumbnail = await cache?.thumbnail(of: file) }
+    }
+}
+
+extension FileKind {
+    var image: String {
+        switch self {
+        case .image: "photo"
+        case .video: "film"
+        case .audio: "music.note"
+        case .document: "doc.text"
+        case .spreadsheet: "tablecells"
+        case .presentation: "rectangle.on.rectangle"
+        case .archive: "doc.zipper"
+        case .other: "doc"
         }
     }
 }
@@ -52,7 +83,7 @@ struct NewFolderRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "folder.fill").font(.title2).foregroundStyle(.secondary).frame(width: 32)
+            Image(systemName: "folder.fill").font(.title2).foregroundStyle(.secondary).frame(width: 40)
                 .accessibilityHidden(true)
             Text(folder.uri.name ?? "").lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)

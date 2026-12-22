@@ -43,6 +43,7 @@ struct MainView: View {
         .modifier(FileActionsAccessory(actions: account.actions))
         .modifier(NoticeOverlay(actions: account.actions))
         .sheet(item: $actions.destinationRequest) { DestinationPicker(request: $0, account: account) }
+        .environment(\.fileCache, account.files)
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { account.actions.settleInBackground() }
         }

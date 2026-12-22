@@ -98,7 +98,7 @@ private struct SelectionBar: View {
     }
 }
 
-/// 操作没成时顶上的提示，约 5 秒后消失，点一下也能关掉。
+/// 顶上的提示（没成是红字，成了是绿字），约 5 秒后消失，点一下也能关掉。
 struct NoticeOverlay: ViewModifier {
     let actions: FileActions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -110,7 +110,7 @@ struct NoticeOverlay: ViewModifier {
                     Button { actions.notice = nil } label: {
                         Text(notice.text)
                             .font(.subheadline)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(notice.isSuccess ? Color.green : Color.red)
                             .multilineTextAlignment(.leading)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
@@ -127,6 +127,6 @@ struct NoticeOverlay: ViewModifier {
                 }
             }
             .animation(Motion.standard(reduceMotion), value: actions.notice)
-            .sensoryFeedback(.error, trigger: actions.notice) { _, new in new != nil }
+            .sensoryFeedback(trigger: actions.notice) { _, new in new.map { $0.isSuccess ? SensoryFeedback.success : SensoryFeedback.error } }
     }
 }
