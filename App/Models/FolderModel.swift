@@ -20,6 +20,8 @@ import Observation
 
     @ObservationIgnored private let client: CloudreveClient
     @ObservationIgnored private var next: PageCursor?
+    /// `files` 和 `next` 是按哪种排序取回来的。换排序没成功时和 `order` 不一样，这时不能接着翻页。
+    @ObservationIgnored private var loadedOrder: FileOrder?
     /// 换排序、刷新后，之前发出去的请求回来就不要了。
     @ObservationIgnored private var generation = 0
 
@@ -50,6 +52,7 @@ import Observation
     func reload() async {
         generation += 1
         let current = generation
+        let order = order
         isLoading = true
         isLoadingMore = false
         do {
@@ -64,6 +67,7 @@ import Observation
             } while cursor != nil && fresh.count < wanted
             files = Self.unique(fresh)
             next = cursor
+            loadedOrder = order
             hasLoaded = true
             problem = nil
             isLoading = false
@@ -74,7 +78,7 @@ import Observation
     }
 
     func loadMore(after file: RemoteFile) async {
-        guard file.id == files.last?.id, let next, !isLoading else { return }
+        guard file.id == files.last?.id, let next, !isLoading, loadedOrder == order else { return }
         let current = generation
         isLoading = true
         isLoadingMore = true
