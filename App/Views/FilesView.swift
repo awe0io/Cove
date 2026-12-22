@@ -20,10 +20,10 @@ private struct FolderView: View {
     let title: String
     let account: ActiveAccount
     @State private var model: FolderModel
-    @State private var namePrompt: NamePrompt?
+    @State private var sheets = FileSheets()
     @State private var isShowingTrash = false
-    @State private var preview: FilePreview?
-    @State private var info: RemoteFile?
+    @State private var isSearching = false
+    @State private var searchText = ""
     @State private var isPickingPhotos = false
     @State private var isPickingFiles = false
     @State private var photos: [PhotosPickerItem] = []
@@ -52,9 +52,10 @@ private struct FolderView: View {
                 ForEach(creating) { NewFolderRow(folder: $0).selectionDisabled() }
                 ForEach(uploading) { UploadRow(item: $0, uploads: account.uploads).selectionDisabled() }
                 ForEach(files) { file in
-                    row(file, among: files).task(id: model.revision) {
-                        if file.id == files.last?.id { await model.loadMore() }
-                    }
+                    FileItem(file: file, siblings: files, account: account, sheets: sheets, isSelecting: selection != nil)
+                        .task(id: model.revision) {
+                            if file.id == files.last?.id { await model.loadMore() }
+                        }
                 }
             } footer: {
                 if model.isLoadingMore { ProgressView().frame(maxWidth: .infinity) }
@@ -76,7 +77,17 @@ private struct FolderView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(selection != nil)
         .toolbar { toolbar(files) }
-        .modifier(NameAlert(prompt: $namePrompt))
+        // 盖在上面，不是换掉，取消搜索后列表还停在原来的位置。
+        .accessibilityHidden(isSearching)
+        .overlay { if isSearching { SearchResults(folder: model.uri, text: searchText, account: account, sheets: sheets) } }
+        .searchable(
+            text: $searchText, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always),
+            prompt: model.uri.name.map { "在“\($0)”里搜索" } ?? "搜索"
+        )
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .onChange(of: isSearching) { if isSearching, selection != nil { actions.selection = nil } }
+        .modifier(FileSheetsHost(sheets: sheets, account: account))
         .photosPicker(
             isPresented: $isPickingPhotos, selection: $photos, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
         )
@@ -88,8 +99,6 @@ private struct FolderView: View {
         .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if let urls = try? result.get() { account.uploads.add(urls, to: model.uri) }
         }
-        .fullScreenCover(item: $preview) { PreviewView(preview: $0, account: account) }
-        .sheet(item: $info) { FileInfoView(file: $0) }
         .navigationDestination(isPresented: $isShowingTrash) { TrashView(account: account) }
         .onAppear { actions.track(model) }
         .onDisappear { if selection != nil { actions.selection = nil } }
@@ -117,56 +126,6 @@ private struct FolderView: View {
         Binding { selection?.ids ?? [] } set: { selection?.ids = $0 }
     }
 
-    // MARK: 行
-
-    @ViewBuilder private func row(_ file: RemoteFile, among files: [RemoteFile]) -> some View {
-        let newName = actions.newNames[file.id]
-        Group {
-            if file.isFolder {
-                NavigationLink(value: file.uri) { FileRow(file: file, name: newName) }
-            } else if selection == nil, !file.isUploading {
-                Button { preview = FilePreview(files: files.filter { !$0.isFolder && actions.canAct(on: $0) }, startID: file.id) } label: {
-                    FileRow(file: file, name: newName).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-                }
-                .foregroundStyle(.primary)
-            } else {
-                FileRow(file: file, name: newName)
-            }
-        }
-        // 正在改名的文件夹地址马上要变，先别进去。
-        .disabled(newName != nil)
-        .selectionDisabled(!actions.canAct(on: file))
-        .contextMenu {
-            if selection == nil, actions.canAct(on: file) { menu(for: file) }
-        }
-        .swipeActions(edge: .trailing) {
-            if file.canTrash, actions.canAct(on: file) {
-                Button("删除", systemImage: "trash", role: .destructive) { actions.delete([file]) }
-            }
-        }
-    }
-
-    @ViewBuilder private func menu(for file: RemoteFile) -> some View {
-        if file.can(.renameFile) {
-            Button("重命名", systemImage: "pencil") {
-                namePrompt = NamePrompt(title: "重命名", action: "完成", initial: file.name) { actions.rename(file, to: $0) }
-            }
-        }
-        if file.can(.lockFile) {
-            Button("移动", systemImage: "folder") {
-                actions.destinationRequest = .init(files: [file], isCopying: false)
-            }
-            Button("复制到", systemImage: "doc.on.doc") {
-                actions.destinationRequest = .init(files: [file], isCopying: true)
-            }
-        }
-        Button("信息", systemImage: "info.circle") { info = file }
-        if file.canTrash {
-            Divider()
-            Button("删除", systemImage: "trash", role: .destructive) { actions.delete([file]) }
-        }
-    }
-
     // MARK: 顶栏
 
     @ToolbarContentBuilder private func toolbar(_ files: [RemoteFile]) -> some ToolbarContent {
@@ -190,7 +149,7 @@ private struct FolderView: View {
                         }
                         if canCreateFolder {
                             Button("新建文件夹", systemImage: "folder.badge.plus") {
-                                namePrompt = NamePrompt(title: "新建文件夹", action: "创建", initial: "") {
+                                sheets.namePrompt = NamePrompt(title: "新建文件夹", action: "创建", initial: "") {
                                     actions.createFolder(named: $0, in: model.uri)
                                 }
                             }
@@ -216,11 +175,6 @@ private struct FolderView: View {
             }
         }
     }
-}
-
-extension RemoteFile {
-    /// 能不能移进回收站。
-    var canTrash: Bool { !isUploading && can(.deleteFile) && can(.softDelete) }
 }
 
 private extension FileOrder.Key {

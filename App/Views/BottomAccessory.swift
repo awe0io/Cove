@@ -84,6 +84,7 @@ private struct SelectionBar: View {
             button("复制到", "doc.on.doc", enabled: files.allSatisfy { $0.can(.lockFile) }) {
                 actions.destinationRequest = .init(files: files, isCopying: true)
             }
+            button("分享", "link", enabled: files.allSatisfy { $0.can(.share) }) { actions.shareRequest = .init(files: files) }
             button("删除", "trash", enabled: files.allSatisfy(\.canTrash)) {
                 actions.selection = nil
                 actions.delete(files)
@@ -96,9 +97,11 @@ private struct SelectionBar: View {
 
     private func button(_ title: String, _ image: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: image)
-                .labelStyle(.titleAndIcon)
-                .font(.subheadline.weight(.medium))
+            // 四个并排，图标在上、字在下才放得开。
+            VStack(spacing: 2) {
+                Image(systemName: image).font(.body).frame(height: 20)
+                Text(title).font(.caption2.weight(.medium)).lineLimit(1)
+            }
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(.rect)
         }

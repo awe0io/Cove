@@ -74,9 +74,31 @@ public struct CloudreveURI: Hashable, Sendable {
         CloudreveURI(fileSystem: fileSystem, user: user, path: path + [name])
     }
 
-    /// 在这个文件夹里按名字搜，不分大小写。`category` 会让服务器忽略其他条件，所以不和它一起用。
+    /// 在这个文件夹和它的子文件夹里按名字搜，不分大小写，`*` 代表任意几个字。
     public func searching(_ name: String) -> CloudreveURI {
         CloudreveURI(fileSystem: fileSystem, user: user, path: path, query: ["name": name, "case_folding": "true"])
+    }
+
+    /// 列出这个文件夹和它的子文件夹里某一类的文件。服务器遇到 `category` 会忽略名字，所以两样不能一起搜。
+    public func searching(_ category: SearchCategory) -> CloudreveURI {
+        CloudreveURI(fileSystem: fileSystem, user: user, path: path, query: ["category": category.rawValue])
+    }
+}
+
+/// 哪些后缀算哪一类由服务器定，管理员可以改。
+public enum SearchCategory: String, CaseIterable, Sendable {
+    case image, video, audio, document
+
+    /// 按名字搜时服务器不能同时按类型筛，要自己在结果里挑。
+    public func matches(_ file: RemoteFile) -> Bool {
+        guard !file.isFolder else { return false }
+        return switch file.fileKind {
+        case .image: self == .image
+        case .video: self == .video
+        case .audio: self == .audio
+        case .document, .spreadsheet, .presentation: self == .document
+        case .archive, .other: false
+        }
     }
 }
 

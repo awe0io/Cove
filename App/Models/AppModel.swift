@@ -11,6 +11,7 @@ import Observation
     let actions: FileActions
     let files: FileCache
     let uploads: UploadCenter
+    let shares: ShareCenter
     fileprivate let session: TokenSession
 
     fileprivate init(_ account: StoredAccount, changed: @escaping @MainActor @Sendable (UUID, TokenPair?) -> Void) {
@@ -26,6 +27,7 @@ import Observation
         )
         client = anonymous.authenticated(by: session)
         actions = FileActions(client: client)
+        shares = ShareCenter(client: client, actions: actions)
         // 同一台服务器的同一个人，重新登录后还是这份缓存和上传队列。
         let key = "\(server.url.host() ?? "")-\(server.url.port ?? 0)-\(user.id)"
         files = FileCache(client: client, storageKey: key)

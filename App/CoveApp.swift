@@ -48,6 +48,7 @@ struct MainView: View {
         .modifier(BottomAccessory(actions: account.actions, uploads: account.uploads))
         .modifier(NoticeOverlay(actions: account.actions))
         .sheet(item: $actions.destinationRequest) { DestinationPicker(request: $0, account: account) }
+        .sheet(item: $actions.shareRequest) { ShareSheet(files: $0.files, account: account) }
         .sheet(item: $uploads.asking) { ConflictView(item: $0, uploads: account.uploads) }
         .environment(\.fileCache, account.files)
         .onChange(of: scenePhase) { _, phase in

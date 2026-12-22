@@ -27,6 +27,11 @@ import Observation
         let isCopying: Bool
     }
 
+    struct ShareRequest: Identifiable {
+        let id = UUID()
+        let files: [RemoteFile]
+    }
+
     static let undoSeconds = 4
 
     /// 等着真正删除的那一批，撤销条显示它。时间到了才发给服务器：删了以后地址会变，不好找回。
@@ -44,6 +49,8 @@ import Observation
     var selection: FileSelection?
     /// 正在给哪些文件挑目标文件夹。
     var destinationRequest: DestinationRequest?
+    /// 正在给哪些文件建分享链接。
+    var shareRequest: ShareRequest?
 
     @ObservationIgnored private let client: CloudreveClient
     @ObservationIgnored private var countdown: Task<Void, Never>?

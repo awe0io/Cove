@@ -109,7 +109,9 @@ public struct FileListing: Decodable, Sendable {
         files = try c.decodeIfPresent([RemoteFile].self, forKey: .files) ?? []
         // 回收站、分享列表的上级是个空壳，解不出来就当没有。
         parent = try? c.decodeIfPresent(RemoteFile.self, forKey: .parent)
-        pagination = try c.decode(Pagination.self, forKey: .pagination)
+        // 搜到一半文件夹被别处删了，服务器给的分页是 null，当作到头了。
+        pagination = try c.decodeIfPresent(Pagination.self, forKey: .pagination)
+            ?? Pagination(page: 0, pageSize: 0, totalItems: nil, nextToken: nil, isCursor: true)
         storagePolicy = try c.decodeIfPresent(StoragePolicy.self, forKey: .storagePolicy)
         contextHint = try c.decodeIfPresent(String.self, forKey: .contextHint)
     }
