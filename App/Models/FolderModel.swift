@@ -114,9 +114,10 @@ import Observation
         files[index] = file
     }
 
-    /// 刚建好的放在最上面，接着的刷新会把它排到该在的位置。
-    func insert(_ file: RemoteFile) {
-        guard hasLoaded, !files.contains(where: { $0.id == file.id }) else { return }
+    /// 刚建好、刚传完的：已经有就换掉，没有就放在最上面，接着的刷新会把它排到该在的位置。
+    func place(_ file: RemoteFile) {
+        guard hasLoaded else { return }
+        if files.contains(where: { $0.id == file.id }) { return replace(file) }
         invalidate()
         files.insert(file, at: 0)
     }

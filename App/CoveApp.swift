@@ -5,6 +5,10 @@ import SwiftUI
 
     var body: some Scene {
         WindowGroup { RootView().environment(model) }
+            // 后台传完一批块，系统把 App 叫起来接着传下一块。
+            .backgroundTask(.urlSession(BackgroundUploader.identifier)) { [model] in
+                await model.account?.uploads.continueInBackground()
+            }
     }
 }
 
@@ -35,17 +39,25 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var actions = account.actions
+        @Bindable var uploads = account.uploads
         TabView {
             Tab("文件", systemImage: "folder") { FilesView(account: account) }
             Tab("我", systemImage: "person.crop.circle") { MeView(account: account) }
         }
         .tabBarMinimizeBehavior(.never)
-        .modifier(FileActionsAccessory(actions: account.actions))
+        .modifier(BottomAccessory(actions: account.actions, uploads: account.uploads))
         .modifier(NoticeOverlay(actions: account.actions))
         .sheet(item: $actions.destinationRequest) { DestinationPicker(request: $0, account: account) }
+        .sheet(item: $uploads.asking) { ConflictView(item: $0, uploads: account.uploads) }
         .environment(\.fileCache, account.files)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { account.actions.settleInBackground() }
+            switch phase {
+            case .background:
+                account.actions.settleInBackground()
+                BackgroundTime.run { await account.uploads.continueInBackground() }
+            case .active: account.uploads.wake()
+            default: break
+            }
         }
     }
 }

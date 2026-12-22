@@ -1,7 +1,6 @@
 import CoveKit
 import Foundation
 import Observation
-import UIKit
 
 /// 对文件动手的都走这里：先改界面，再告诉服务器，没成的退回来并说明。整个账号共用一个。
 @MainActor @Observable final class FileActions {
@@ -52,7 +51,6 @@ import UIKit
     @ObservationIgnored private var queue: Task<Void, Never>?
     @ObservationIgnored private var unfinished = 0
     @ObservationIgnored private let folders = NSHashTable<FolderModel>.weakObjects()
-    @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
 
     init(client: CloudreveClient) { self.client = client }
 
@@ -105,18 +103,14 @@ import UIKit
 
     /// 切到后台时不等倒计时，趁系统还给时间把没发完的都发出去。
     func settleInBackground() {
-        guard deletion != nil || unfinished > 0, backgroundTask == .invalid else { return }
-        backgroundTask = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endBackgroundTask() }
-        Task {
-            await settle()
-            endBackgroundTask()
-        }
+        guard deletion != nil || unfinished > 0 else { return }
+        BackgroundTime.run { await self.settle() }
     }
 
-    private func endBackgroundTask() {
-        guard backgroundTask != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(backgroundTask)
-        backgroundTask = .invalid
+    /// 传好了一个文件，马上放进正开着的列表。
+    func uploaded(_ file: RemoteFile, to folder: CloudreveURI) {
+        for model in folders.allObjects where model.uri == folder { model.place(file) }
+        revision += 1
     }
 
     // MARK: 其他改动
@@ -127,7 +121,7 @@ import UIKit
         enqueue { [client] actions in
             do {
                 let created = try await client.createFolder(new.uri)
-                for model in actions.folders.allObjects where model.uri == folder { model.insert(created) }
+                for model in actions.folders.allObjects where model.uri == folder { model.place(created) }
             } catch {
                 actions.report("没能新建文件夹", error)
             }

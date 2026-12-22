@@ -5,7 +5,7 @@ import FoundationNetworking
 
 public struct CloudreveClient: Sendable {
     public let server: ServerAddress
-    private let transport: any HTTPTransport
+    let transport: any HTTPTransport
     private let session: TokenSession?
 
     public init(server: ServerAddress, transport: any HTTPTransport = URLSessionTransport(), session: TokenSession? = nil) {
@@ -119,6 +119,19 @@ public struct CloudreveClient: Sendable {
         var seen = Set<String>()
         listing.files = (files + listing.files).filter { seen.insert($0.id).inserted }
         return listing
+    }
+
+    // MARK: 令牌
+
+    /// 后台传块自己拼请求，要单独拿令牌。快过期时会先换新的。
+    public func accessToken() async throws -> String {
+        guard let session else { throw CloudreveError.signedOut }
+        return try await session.accessToken()
+    }
+
+    public func replaceAccessToken(_ rejected: String) async throws -> String {
+        guard let session else { throw CloudreveError.signedOut }
+        return try await session.replace(rejected)
     }
 
     // MARK: 请求

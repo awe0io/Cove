@@ -15,10 +15,9 @@ import UIKit
     private let gate = Gate(limit: 6)
     private var isClosed = false
 
-    init(client: CloudreveClient, userID: String) {
+    init(client: CloudreveClient, storageKey: String) {
         self.client = client
-        let name = "\(client.server.url.host() ?? "")-\(client.server.url.port ?? 0)-\(userID)"
-        root = URL.cachesDirectory.appending(path: "Accounts/\(name)", directoryHint: .isDirectory)
+        root = URL.cachesDirectory.appending(path: "Accounts/\(storageKey)", directoryHint: .isDirectory)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         configuration.httpCookieAcceptPolicy = .never

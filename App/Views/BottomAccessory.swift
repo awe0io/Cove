@@ -1,15 +1,22 @@
 import CoveKit
 import SwiftUI
 
-/// 底栏上方那一条。同一时间只出现一样：撤销条优先于多选工具栏（docs/DESIGN.md）。
-struct FileActionsAccessory: ViewModifier {
+/// 底栏上方那一条。同一时间只出现一样：撤销条 > 多选工具栏 > 传输进度（docs/DESIGN.md）。
+struct BottomAccessory: ViewModifier {
     let actions: FileActions
+    let uploads: UploadCenter
+    @State private var isShowingTransfers = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isShown: Bool { actions.deletion != nil || actions.selection != nil }
+    private var isShown: Bool { actions.deletion != nil || actions.selection != nil || uploads.hasNews }
 
     func body(content: Content) -> some View {
-        placed(content).sensoryFeedback(.success, trigger: actions.deletion?.id) { _, new in new != nil }
+        placed(content)
+            .sensoryFeedback(.success, trigger: actions.deletion?.id) { _, new in new != nil }
+            .sensoryFeedback(.success, trigger: uploads.justFinished) { _, new in new }
+            .sheet(isPresented: $isShowingTransfers) {
+                NavigationStack { TransfersView(uploads: uploads) }
+            }
     }
 
     @ViewBuilder private func placed(_ content: Content) -> some View {
@@ -36,6 +43,8 @@ struct FileActionsAccessory: ViewModifier {
             UndoBar(deletion: deletion) { actions.undoDeletion() }
         } else if let selection = actions.selection {
             SelectionBar(selection: selection, actions: actions)
+        } else {
+            Button { isShowingTransfers = true } label: { TransferBar(uploads: uploads) }.buttonStyle(.plain)
         }
     }
 }
