@@ -25,8 +25,7 @@ import UIKit
         configuration.urlCache = nil
         session = URLSession(configuration: configuration)
         images.countLimit = 400
-        let files = root.appending(path: "Files", directoryHint: .isDirectory)
-        Task.detached(priority: .background) { Self.trim(files, to: 1_000_000_000) }
+        trimSoon()
     }
 
     /// 退出登录：停掉还在下的，删光。
@@ -69,6 +68,7 @@ import UIKit
         let received = Int64(try handle.seekToEnd())
         try CloudreveClient.check(status: (response as? HTTPURLResponse)?.statusCode ?? 0, received: received, head: head, for: file)
         try place(temporary, at: destination)
+        trimSoon()
         return destination
     }
 
@@ -86,6 +86,7 @@ import UIKit
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard !FileManager.default.fileExists(atPath: destination.path) else { return }
         if let source { try FileManager.default.moveItem(at: source, to: destination) } else { try Data().write(to: destination) }
+        try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: destination.path)
     }
 
     private func requireSpace(for size: Int64) throws {
@@ -120,7 +121,9 @@ import UIKit
         guard !Task.isCancelled, !isClosed else { return nil }
         do {
             let signed = try await client.thumbnailURL(of: file)
-            let (data, _) = try await session.data(from: signed.url)
+            let (data, response) = try await session.data(from: signed.url)
+            // 429、503 这类是一时的，下次滑到再试；回了 200 却不是图片才算做不出来。
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             guard let image = await Task.detached(operation: { ImageDecoder.decode(data, maxPixels: 400) }).value else {
                 withoutThumbnail.insert(key)
                 return nil
@@ -137,7 +140,12 @@ import UIKit
         }
     }
 
-    /// 超出上限时从最久没用的删起。
+    private func trimSoon() {
+        let files = root.appending(path: "Files", directoryHint: .isDirectory)
+        Task.detached(priority: .background) { Self.trim(files, to: 1_000_000_000) }
+    }
+
+    /// 超出上限时从最久没用的删起。10 分钟内用过的不动，可能正在看、正在发送。
     private nonisolated static func trim(_ folder: URL, to limit: Int) {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
         guard let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys)) else { return }
@@ -147,7 +155,8 @@ import UIKit
             files.append((url, values.contentModificationDate ?? .distantPast, values.fileSize ?? 0))
         }
         var total = files.reduce(0) { $0 + $1.size }
-        for file in files.sorted(by: { $0.date < $1.date }) where total > limit {
+        let recent = Date.now.addingTimeInterval(-600)
+        for file in files.sorted(by: { $0.date < $1.date }) where total > limit && file.date < recent {
             try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent())
             total -= file.size
         }
