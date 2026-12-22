@@ -9,6 +9,7 @@ import Observation
     let user: User
     let client: CloudreveClient
     let actions: FileActions
+    let files: FileCache
     fileprivate let session: TokenSession
 
     fileprivate init(_ account: StoredAccount, changed: @escaping @MainActor @Sendable (UUID, TokenPair?) -> Void) {
@@ -24,6 +25,7 @@ import Observation
         )
         client = anonymous.authenticated(by: session)
         actions = FileActions(client: client)
+        files = FileCache(client: client, userID: account.user.id)
     }
 }
 
@@ -51,6 +53,7 @@ import Observation
         guard let account else { return }
         self.account = nil
         store.clear()
+        account.files.close()
         Task {
             // 还在等撤销的删除先发出去，令牌作废后就没机会了。
             await account.actions.settle()
@@ -72,6 +75,7 @@ import Observation
         } else {
             self.account = nil
             store.clear()
+            account.files.close()
             signInNotice = CloudreveError.signedOut.userMessage
         }
     }

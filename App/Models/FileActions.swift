@@ -19,6 +19,7 @@ import UIKit
     struct Notice: Identifiable, Equatable {
         let id = UUID()
         let text: String
+        var isSuccess = false
     }
 
     struct DestinationRequest: Identifiable {

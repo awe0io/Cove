@@ -21,6 +21,8 @@ private struct FolderView: View {
     @State private var model: FolderModel
     @State private var namePrompt: NamePrompt?
     @State private var isShowingTrash = false
+    @State private var preview: FilePreview?
+    @State private var info: RemoteFile?
     @AppStorage("fileOrderKey") private var orderKey = FileOrder.Key.name
     @AppStorage("fileOrderAscending") private var ascending = true
     @Environment(\.scenePhase) private var scenePhase
@@ -44,7 +46,7 @@ private struct FolderView: View {
             Section {
                 ForEach(creating) { NewFolderRow(folder: $0).selectionDisabled() }
                 ForEach(files) { file in
-                    row(file).task(id: model.revision) {
+                    row(file, among: files).task(id: model.revision) {
                         if file.id == files.last?.id { await model.loadMore() }
                     }
                 }
@@ -68,6 +70,8 @@ private struct FolderView: View {
         .navigationBarBackButtonHidden(selection != nil)
         .toolbar { toolbar(files) }
         .modifier(NameAlert(prompt: $namePrompt))
+        .fullScreenCover(item: $preview) { PreviewView(preview: $0, account: account) }
+        .sheet(item: $info) { FileInfoView(file: $0) }
         .navigationDestination(isPresented: $isShowingTrash) { TrashView(account: account) }
         .onAppear { actions.track(model) }
         .onDisappear { if selection != nil { actions.selection = nil } }
@@ -95,11 +99,16 @@ private struct FolderView: View {
 
     // MARK: 行
 
-    @ViewBuilder private func row(_ file: RemoteFile) -> some View {
+    @ViewBuilder private func row(_ file: RemoteFile, among files: [RemoteFile]) -> some View {
         let newName = actions.newNames[file.id]
         Group {
             if file.isFolder {
                 NavigationLink(value: file.uri) { FileRow(file: file, name: newName) }
+            } else if selection == nil, !file.isUploading {
+                Button { preview = FilePreview(files: files.filter { !$0.isFolder && actions.canAct(on: $0) }, startID: file.id) } label: {
+                    FileRow(file: file, name: newName).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                }
+                .foregroundStyle(.primary)
             } else {
                 FileRow(file: file, name: newName)
             }
@@ -131,6 +140,7 @@ private struct FolderView: View {
                 actions.destinationRequest = .init(files: [file], isCopying: true)
             }
         }
+        Button("信息", systemImage: "info.circle") { info = file }
         if file.canTrash {
             Divider()
             Button("删除", systemImage: "trash", role: .destructive) { actions.delete([file]) }
