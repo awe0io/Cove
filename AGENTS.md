@@ -1,0 +1,25 @@
+# Cove
+
+Cloudreve V4 的第三方原生 iOS 客户端。Claude Code、Codex、Antigravity 都读这份。
+
+## 产品定位（用户 2026-12-22 定）
+
+- 第一版重点是**文件管理**：浏览、预览、上传下载、分享做到最好。照片墙、相册备份、离线文件在第二期，系统“文件”App 集成在第三期。
+- 纯 SwiftUI，最低 iOS 26，系统液态玻璃直接用，不做低版本退回。
+- **服务器最低支持 4.6.0**，不做 V3。新版才有的能力按“探测到才用”处理，不能让旧版用不了基本功能。
+- 先走 TestFlight，以后上架 App Store。仓库公开。
+- 名字叫 Cove，bundle ID `io.awe0.cove`。App 名和图标不用 Cloudreve 的名字和标志，只在说明里写“适用于 Cloudreve”。
+
+## 先看
+
+- `docs/ARCHITECTURE.md`：接口事实、模块、传输、安全、分期。动架构前先看。
+- `docs/DESIGN.md`：界面方案。优先于全局的 `~/.claude/skills/ui-design/SKILL.md`，两者冲突先指出来。
+
+## 规矩
+
+- **不抄 GPL / AGPL 或没写许可的代码**（Cloudreve 后端是 GPL-3.0，HDrive、CloudreveMacOSClient 没写许可）：只读来核对协议。能移植的是 Apache-2.0 的 NimbusSync，用了就写进 `THIRD_PARTY_NOTICES.md`。
+- **拿不准的接口去读上游源码、在本机测试实例上核实，不猜。**
+- **不碰这台机器上的正式服**（端口 5212）。测试用 `scripts/dev-server.sh` 起自己的实例。Cloudreve 新实例默认把站点地址写成 `localhost:5212`，下载链接会指到正式服上，脚本会改掉它。
+- 仓库公开：代码、提交、截图、日志里不放服务器账号、令牌、个人邮箱。
+- `CoveKit` 只用 Foundation，单元测试要能在 Linux runner 上跑。
+- 这台 Linux 跑不了 Xcode 和 Swift，编译测试全在 GitHub Actions 上。
