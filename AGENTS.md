@@ -24,6 +24,7 @@ Cloudreve V4 的第三方原生 iOS 客户端。Claude Code、Codex、Antigravit
 - 可以直接搬 Beam 的代码（用户自己的项目，同一个版权人）。
 - `CoveKit` 只用 Foundation，单元测试要能在 Linux runner 上跑。
 - 这台 Linux 跑不了 Xcode 和 Swift，编译测试全在 GitHub Actions 上。
+- 改动文件（新建、改名、移动、删除、恢复）都走 `App/Models/FileActions.swift`：先改界面、排队发给服务器、没成的退回并提示。页面里不直接调 `CloudreveClient` 的写接口。
 
 ## 目录和构建
 

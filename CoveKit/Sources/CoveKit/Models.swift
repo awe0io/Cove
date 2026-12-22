@@ -20,7 +20,7 @@ public struct Boolset: Hashable, Sendable, Codable {
 
 public enum FileCapability: Int, Sendable {
     case createFile = 0, renameFile = 1, uploadFile = 6, downloadFile = 7, listChildren = 9
-    case generateThumb = 10, deleteFile = 14, softDelete = 16, restore = 17, share = 18, info = 19
+    case generateThumb = 10, deleteFile = 14, lockFile = 15, softDelete = 16, restore = 17, share = 18, info = 19
     case versionControl = 20, enterFolder = 23
 }
 

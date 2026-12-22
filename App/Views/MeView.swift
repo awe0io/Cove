@@ -33,6 +33,9 @@ struct MeView: View {
                     LabeledContent("服务器", value: account.server.display)
                 }
                 Section {
+                    NavigationLink("回收站") { TrashView(account: account) }
+                }
+                Section {
                     Button("退出登录", role: .destructive) { isConfirmingSignOut = true }
                         .confirmationDialog("退出后要重新输入密码才能登录。", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
                             Button("退出登录", role: .destructive) { app.signOut() }

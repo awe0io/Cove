@@ -6,6 +6,8 @@ import Observation
 @MainActor @Observable final class FolderModel {
     let uri: CloudreveURI
     private(set) var files: [RemoteFile] = []
+    /// 这个文件夹本身，看它能不能新建、上传。
+    private(set) var folder: RemoteFile?
     private(set) var isLoading = false
     private(set) var hasLoaded = false
     /// 出错时留着已有的内容，只在顶上放一行。
@@ -58,14 +60,17 @@ import Observation
         do {
             var fresh: [RemoteFile] = []
             var cursor: PageCursor?
+            var parent: RemoteFile?
             let wanted = files.count
             repeat {
                 let page = try await client.list(uri, cursor: cursor, order: order)
                 guard current == generation else { return }
                 fresh += page.files
+                parent = parent ?? page.parent
                 cursor = page.pagination.next
             } while cursor != nil && fresh.count < wanted
             files = Self.unique(fresh)
+            folder = parent
             next = cursor
             loadedOrder = order
             hasLoaded = true
@@ -77,8 +82,8 @@ import Observation
         }
     }
 
-    func loadMore(after file: RemoteFile) async {
-        guard file.id == files.last?.id, let next, !isLoading, loadedOrder == order else { return }
+    func loadMore() async {
+        guard let next, !isLoading, loadedOrder == order else { return }
         let current = generation
         isLoading = true
         isLoadingMore = true
@@ -94,6 +99,33 @@ import Observation
         } catch {
             finish(current, with: error)
         }
+    }
+
+    /// 服务器已经删掉、移走的，不等刷新就拿掉。发出去还没回来的那次刷新可能还带着它们，作废。
+    func remove(_ ids: Set<String>) {
+        guard files.contains(where: { ids.contains($0.id) }) || isLoading else { return }
+        invalidate()
+        files.removeAll { ids.contains($0.id) }
+    }
+
+    func replace(_ file: RemoteFile) {
+        guard let index = files.firstIndex(where: { $0.id == file.id }) else { return }
+        invalidate()
+        files[index] = file
+    }
+
+    /// 刚建好的放在最上面，接着的刷新会把它排到该在的位置。
+    func insert(_ file: RemoteFile) {
+        guard hasLoaded, !files.contains(where: { $0.id == file.id }) else { return }
+        invalidate()
+        files.insert(file, at: 0)
+    }
+
+    /// 调用的人随后会让列表重新取一次。
+    private func invalidate() {
+        generation += 1
+        isLoading = false
+        isLoadingMore = false
     }
 
     private func finish(_ current: Int, with error: any Error) {
