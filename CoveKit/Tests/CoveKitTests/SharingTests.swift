@@ -63,7 +63,9 @@ private func body(_ transport: Replay) async throws -> [String: String] {
 
     @Test func usedUpNeverBecomesUnlimited() throws {
         #expect(ShareTerms(downloads: 0).limit == 1 && ShareTerms().limit == 0 && ShareTerms(downloads: 5).limit == 5)
-        #expect(try decode(link).with(ShareTerms(downloads: 0)).isExpired && !(try decode(folder).with(ShareTerms()).isExpired))
+        let usedUp = try decode(link).with(ShareTerms(downloads: 0))
+        let renewed = try decode(folder).with(ShareTerms())
+        #expect(usedUp.isExpired && !renewed.isExpired)
     }
 
     @Test func secondsNeverRoundDownToForever() {
@@ -104,8 +106,9 @@ private func body(_ transport: Replay) async throws -> [String: String] {
             let json = #"{"type":\#(type),"id":"a","name":"\#(name)","created_at":"2026-12-22T08:59:28Z","updated_at":"2026-12-22T08:59:28Z","size":0,"path":"cloudreve://my/a"}"#
             return try CloudreveJSON.decoder().decode(RemoteFile.self, from: Data(json.utf8))
         }
-        #expect(SearchCategory.document.matches(try file("a.xlsx")) && !SearchCategory.image.matches(try file("a.xlsx")))
-        #expect(!SearchCategory.image.matches(try file("a.jpg", type: 1)))
+        let (sheet, folder) = (try file("a.xlsx"), try file("a.jpg", type: 1))
+        #expect(SearchCategory.document.matches(sheet) && !SearchCategory.image.matches(sheet))
+        #expect(!SearchCategory.image.matches(folder))
     }
 
     @Test func searchWithoutPagination() throws {
