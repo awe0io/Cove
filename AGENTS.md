@@ -4,7 +4,7 @@ Cloudreve V4 的第三方原生 iOS 客户端。Claude Code、Codex、Antigravit
 
 ## 产品定位（用户 2026-12-22 定）
 
-- 第一版重点是**文件管理**：浏览、预览、上传下载、分享做到最好。照片墙、相册备份、离线文件在第二期，系统“文件”App 集成在第三期。
+- 第一版重点是**文件管理**：浏览、预览、上传下载、分享做到最好。系统分享扩展也在第一期。照片墙、相册备份、离线文件在第二期，系统“文件”App 集成在第三期。
 - 纯 SwiftUI，最低 iOS 26，系统液态玻璃直接用，不做低版本退回。
 - **服务器最低支持 4.6.0**，不做 V3。新版才有的能力按“探测到才用”处理，不能让旧版用不了基本功能。
 - 先走 TestFlight，以后上架 App Store。仓库公开。
@@ -21,5 +21,12 @@ Cloudreve V4 的第三方原生 iOS 客户端。Claude Code、Codex、Antigravit
 - **拿不准的接口去读上游源码、在本机测试实例上核实，不猜。**
 - **不碰这台机器上的正式服**（端口 5212）。测试用 `scripts/dev-server.sh` 起自己的实例。Cloudreve 新实例默认把站点地址写成 `localhost:5212`，下载链接会指到正式服上，脚本会改掉它。
 - 仓库公开：代码、提交、截图、日志里不放服务器账号、令牌、个人邮箱。
+- 可以直接搬 Beam 的代码（用户自己的项目，同一个版权人）。
 - `CoveKit` 只用 Foundation，单元测试要能在 Linux runner 上跑。
 - 这台 Linux 跑不了 Xcode 和 Swift，编译测试全在 GitHub Actions 上。
+
+## 目录和构建
+
+- `project.yml`：XcodeGen 工程，`.xcodeproj` 不进仓库。`CoveKit/`：接口层和单元测试。`App/`：界面。
+- `.github/workflows/apple.yml`：PR 上先在 Linux 跑 `CoveKit` 测试，过了再在 mac（`xcode-27`）上编译 App。mac 没分到机器由 `rerun-stranded.yml` 自动重跑，不手动重跑。
+- 合并用 squash。发版和 TestFlight 还没接，做法照 Beam。
