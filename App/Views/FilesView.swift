@@ -36,11 +36,13 @@ private struct FolderView: View {
 
     var body: some View {
         let files = actions.visible(model.files)
+        let creating = actions.newFolders(in: model.uri)
         List(selection: selectedIDs) {
             if let problem = model.problem, model.hasLoaded {
                 RetryRow(problem: problem) { await model.reload() }.selectionDisabled()
             }
             Section {
+                ForEach(creating) { NewFolderRow(folder: $0).selectionDisabled() }
                 ForEach(files) { file in
                     row(file).task(id: model.revision) {
                         if file.id == files.last?.id { await model.loadMore() }
@@ -52,11 +54,12 @@ private struct FolderView: View {
         }
         .environment(\.editMode, .constant(selection == nil ? .inactive : .active))
         .animation(Motion.standard(reduceMotion), value: files.map(\.id))
+        .animation(Motion.standard(reduceMotion), value: creating.map(\.id))
         .animation(Motion.standard(reduceMotion), value: selection == nil)
         .contentMargins(.top, 8, for: .scrollContent)
         .overlay {
             FolderPlaceholder(
-                model: model, isEmpty: files.isEmpty,
+                model: model, isEmpty: files.isEmpty && creating.isEmpty,
                 emptyTitle: "这里还没有文件", emptyImage: "folder", emptyHint: "在网页上传后，这里会显示出来。"
             )
         }

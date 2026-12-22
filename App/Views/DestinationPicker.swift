@@ -37,11 +37,13 @@ private struct DestinationFolder: View {
 
     var body: some View {
         let folders = actions.visible(model.files).filter(\.isFolder)
+        let creating = actions.newFolders(in: model.uri)
         List {
             if let problem = model.problem, model.hasLoaded {
                 RetryRow(problem: problem) { await model.reload() }
             }
             Section {
+                ForEach(creating) { NewFolderRow(folder: $0).selectionDisabled() }
                 ForEach(folders) { folder in
                     NavigationLink(value: folder.uri) { FileRow(file: folder) }
                         // 文件夹不能放进它自己里面。
@@ -55,10 +57,11 @@ private struct DestinationFolder: View {
             }
         }
         .animation(Motion.standard(reduceMotion), value: folders.map(\.id))
+        .animation(Motion.standard(reduceMotion), value: creating.map(\.id))
         .contentMargins(.top, 8, for: .scrollContent)
         .overlay {
             FolderPlaceholder(
-                model: model, isEmpty: folders.isEmpty,
+                model: model, isEmpty: folders.isEmpty && creating.isEmpty,
                 emptyTitle: "这里没有文件夹", emptyImage: "folder",
                 emptyHint: request.isCopying ? "可以直接复制到这里。" : "可以直接移到这里。"
             )
@@ -83,6 +86,7 @@ private struct DestinationFolder: View {
             }
         }
         .modifier(NameAlert(prompt: $namePrompt))
+        .onAppear { actions.track(model) }
         .task(id: FolderLoad(order: Self.order, revision: actions.revision)) { await model.load(by: Self.order) }
     }
 

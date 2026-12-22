@@ -114,6 +114,13 @@ import Observation
         files[index] = file
     }
 
+    /// 刚建好的放在最上面，接着的刷新会把它排到该在的位置。
+    func insert(_ file: RemoteFile) {
+        guard hasLoaded, !files.contains(where: { $0.id == file.id }) else { return }
+        invalidate()
+        files.insert(file, at: 0)
+    }
+
     /// 调用的人随后会让列表重新取一次。
     private func invalidate() {
         generation += 1

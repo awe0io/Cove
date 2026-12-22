@@ -46,6 +46,24 @@ struct FileRow: View {
     }
 }
 
+/// 正在建的文件夹：先占一行，建好了换成真的。
+struct NewFolderRow: View {
+    let folder: FileActions.NewFolder
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "folder.fill").font(.title2).foregroundStyle(.secondary).frame(width: 32)
+                .accessibilityHidden(true)
+            Text(folder.uri.name ?? "").lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 8)
+            ProgressView()
+        }
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("正在新建文件夹 \(folder.uri.name ?? "")")
+    }
+}
+
 /// 列表顶上的一行：连不上时留着已有的内容，点它重试。
 struct RetryRow: View {
     let problem: String

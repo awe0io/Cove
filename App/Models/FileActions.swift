@@ -10,6 +10,12 @@ import UIKit
         let files: [RemoteFile]
     }
 
+    /// 已经显示出来、服务器还没建好的文件夹。
+    struct NewFolder: Identifiable {
+        let id = UUID()
+        let uri: CloudreveURI
+    }
+
     struct Notice: Identifiable, Equatable {
         let id = UUID()
         let text: String
@@ -29,6 +35,7 @@ import UIKit
     private(set) var hidden: Set<String> = []
     /// 正在改名的文件先显示新名字。
     private(set) var newNames: [String: String] = [:]
+    private(set) var newFolders: [NewFolder] = []
     /// 每次有改动生效就加一，显示着的列表靠它重新取。
     private(set) var revision = 0
     private(set) var isEmptyingTrash = false
@@ -53,6 +60,8 @@ import UIKit
     func visible(_ files: [RemoteFile]) -> [RemoteFile] {
         hidden.isEmpty ? files : files.filter { !hidden.contains($0.id) }
     }
+
+    func newFolders(in folder: CloudreveURI) -> [NewFolder] { newFolders.filter { $0.uri.parent == folder } }
 
     // MARK: 删除
 
@@ -109,8 +118,16 @@ import UIKit
     // MARK: 其他改动
 
     func createFolder(named name: String, in folder: CloudreveURI) {
+        let new = NewFolder(uri: folder.appending(name))
+        newFolders.append(new)
         enqueue { [client] actions in
-            do { _ = try await client.createFolder(folder.appending(name)) } catch { actions.report("没能新建文件夹", error) }
+            do {
+                let created = try await client.createFolder(new.uri)
+                for model in actions.folders.allObjects where model.uri == folder { model.insert(created) }
+            } catch {
+                actions.report("没能新建文件夹", error)
+            }
+            actions.newFolders.removeAll { $0.id == new.id }
             actions.revision += 1
         }
     }
