@@ -312,11 +312,12 @@ import SwiftUI
             let session = try await client.createUpload(
                 to: item.uri, size: item.size, lastModified: item.lastModified, policyID: policy.id, overwriting: overwriting
             )
+            // 等的时候用户取消了：就在队里清掉，后面再传同名的才不会撞上这个占位。
+            guard self.item(item.id) != nil else {
+                try? await client.cancelUpload(session, of: item.uri)
+                throw CancellationError()
+            }
             return (session, replacing)
-        }
-        guard !Task.isCancelled, self.item(item.id) != nil else {
-            Task { [client] in try? await client.cancelUpload(session, of: item.uri) }
-            throw CancellationError()
         }
         update(item.id) {
             $0.session = session
@@ -442,7 +443,8 @@ import SwiftUI
 
     private func abandonSession(_ item: UploadItem) {
         guard item.stage != .done else { return }
-        Task { [client] in await Self.cancel(item, client) }
+        // 和建会话排同一队：取消后马上再传同名文件，要等占位清完。
+        actions.afterOthers { [client] in await Self.cancel(item, client) }
     }
 
     private static func cancel(_ item: UploadItem, _ client: CloudreveClient) async {

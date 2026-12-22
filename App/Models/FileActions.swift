@@ -119,6 +119,9 @@ import Observation
         return try result.get()
     }
 
+    /// 排到队尾，不等结果。
+    func afterOthers(_ work: @escaping @MainActor () async -> Void) { append { _ in await work() } }
+
     /// 传好了一个文件，马上放进正开着的列表。
     func uploaded(_ file: RemoteFile, to folder: CloudreveURI) {
         for model in folders.allObjects where model.uri == folder { model.place(file) }
