@@ -1,30 +1,89 @@
 name: Apple
 
-# 接口层的单元测试在 Linux 上跑，几分钟出结果；App 在一台 mac 上给模拟器编译。
-# 发版和 TestFlight 等第一个能用的版本再加（照 Beam 的 apple.yml）。
+# PR：接口层在 Linux 上测试，过了再在 mac 上给模拟器编译 App。
+# main：合并后手动跑一次就发版（打免签 IPA、发 GitHub Release、传 TestFlight）；每天日本时间 21:00 兜底，App 有改动才发。
+#
+#   gh workflow run apple.yml --ref main
+#
+# PR 要先给用户试，就在它的分支上只传 TestFlight：
+#
+#   gh workflow run apple.yml --ref <分支> -f testflight=true
 on:
   pull_request:
     paths:
       - "App/**"
       - "CoveKit/**"
       - "project.yml"
+      - "VERSION"
       - ".github/workflows/apple.yml"
+  schedule:
+    - cron: "0 12 * * *"
   workflow_dispatch:
+    inputs:
+      testflight:
+        description: 在这个分支上签名并传一个 TestFlight 包（main 上发版那轮本来就传）
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: apple-${{ github.ref }}
-  cancel-in-progress: true
+  # main 上一轮接一轮，不取消：每轮都可能发版。
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   HOMEBREW_NO_AUTO_UPDATE: "1"
   HOMEBREW_NO_INSTALL_CLEANUP: "1"
 
 jobs:
+  # 决定这一轮干什么、版本号是几。没事干的那轮不去排 mac。
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      # 签名、传 TestFlight。
+      testflight: ${{ steps.plan.outputs.testflight }}
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          TESTFLIGHT: ${{ inputs.testflight == true }}
+        run: |
+          set -euo pipefail
+          build=true testflight=$TESTFLIGHT release=false
+          latest=$(gh release list --exclude-pre-releases --exclude-drafts --limit 100 --json tagName -q '.[].tagName' \
+            | sed -n 's/^v\([0-9][0-9]*\.[0-9]\.[0-9]\)$/\1/p' | sort -V | tail -n 1)
+          if [ "$EVENT" != pull_request ] && [ "$REF" = refs/heads/main ]; then
+            release=true testflight=true
+            if [ "$EVENT" = schedule ] && [ -n "$latest" ] \
+              && git diff --quiet "v$latest" HEAD -- App CoveKit project.yml VERSION; then
+              echo "v$latest 以来 App 没有改动"
+              build=false release=false testflight=false
+            fi
+          fi
+          # x.y.z，每位一位数：最新正式版加一，9 往前进位。VERSION 是起点，改得更大才起作用。
+          version=$(tr -d '[:space:]' < VERSION)
+          if [ -n "$latest" ]; then
+            IFS=. read -r a b c <<< "$latest"
+            n=$((a * 100 + b * 10 + c + 1))
+            version=$(printf '%s\n%s\n' "$version" "$((n / 100)).$((n / 10 % 10)).$((n % 10))" | sort -V | tail -n 1)
+          fi
+          printf '%s\n' "build=$build" "testflight=$testflight" "release=$release" "version=$version" | tee -a "$GITHUB_OUTPUT"
+
   kit:
     name: CoveKit tests
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
     container: swift:6.2
     timeout-minutes: 20
@@ -35,9 +94,12 @@ jobs:
   # 接口层测试过了才去排 mac。
   app:
     name: Build app
-    needs: kit
+    needs: [plan, kit]
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      APP_VERSION: ${{ needs.plan.outputs.version }}
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7
       - uses: maxim-lobanov/setup-xcode@v1
@@ -45,6 +107,7 @@ jobs:
           xcode-version: latest-stable
       - run: brew install xcodegen && xcodegen generate
       - name: Build for the simulator
+        if: needs.plan.outputs.testflight != 'true'
         run: |
           set -o pipefail
           xcodebuild \
@@ -57,3 +120,117 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             -IDEBuildingContinueBuildingAfterErrors=YES \
             build | { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
+      - name: Build the unsigned IPA
+        if: needs.plan.outputs.release == 'true'
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Cove.xcodeproj \
+            -scheme Cove \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build | { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
+          app=build/DerivedData/Build/Products/Release-iphoneos/Cove.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$APP_VERSION"
+          mkdir -p build/ipa/Payload
+          cp -R "$app" build/ipa/Payload/
+          (cd build/ipa && zip -qry "../../Cove-$APP_VERSION-unsigned.ipa" Payload)
+      - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.release == 'true'
+        with:
+          name: cove-ipa
+          path: Cove-*-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
+      # 用 App Store Connect API 钥匙让 Xcode 自动签名，发布证书由苹果在云端管，runner 上不放证书。
+      - name: Upload to TestFlight
+        if: needs.plan.outputs.testflight == 'true'
+        # 发版那轮传不上去也照发 GitHub Release；分支上专门来传的，失败就是失败。
+        continue-on-error: ${{ needs.plan.outputs.release == 'true' }}
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" venv="$RUNNER_TEMP/asc-venv" can_clean=""
+          export ASC_KEY_PATH="$key" ASC_KEY_ID ASC_ISSUER_ID
+          # 新机器每次签名都会在账号里建一张开发证书，攒到上限就签不了，传完要吊销自己建的那张。
+          cleanup() {
+            if [ -n "$can_clean" ]; then
+              "$venv/bin/python" scripts/asc-dev-certs.py revoke-mine || echo "::warning::没吊销掉这一轮新建的开发证书"
+            fi
+            rm -f "$key"
+          }
+          trap cleanup EXIT
+          (umask 077 && printf '%s\n' "$ASC_KEY_P8" > "$key")
+          unset ASC_KEY_P8
+          if python3 -m venv "$venv" && "$venv/bin/pip" install -q 'pyjwt[crypto]'; then
+            can_clean=1
+            "$venv/bin/python" scripts/asc-dev-certs.py revoke-older 2 || echo "::warning::没清掉旧的开发证书"
+          else
+            echo "::warning::装不上 pyjwt，这一轮不清理开发证书"
+          fi
+          auth=(-allowProvisioningUpdates
+                -authenticationKeyPath "$key"
+                -authenticationKeyID "$ASC_KEY_ID"
+                -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild archive \
+            -project Cove.xcodeproj \
+            -scheme Cove \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            -archivePath build/Cove.xcarchive \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            "${auth[@]}" | { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath build/Cove.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath build/export \
+            "${auth[@]}" 2>&1 | tail -n 60
+          echo "传上 TestFlight 了：Cove $APP_VERSION（build $BUILD_NUMBER）。苹果处理十几分钟后出现。" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: GitHub Release
+    needs: [plan, app]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: cove-ipa
+          path: release
+      - name: Publish
+        run: |
+          set -euo pipefail
+          (cd release && sha256sum -- *.ipa > SHA256SUMS.txt)
+          gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "Cove $VERSION" --generate-notes --latest

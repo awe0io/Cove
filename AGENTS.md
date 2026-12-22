@@ -29,5 +29,7 @@ Cloudreve V4 的第三方原生 iOS 客户端。Claude Code、Codex、Antigravit
 ## 目录和构建
 
 - `project.yml`：XcodeGen 工程，`.xcodeproj` 不进仓库。`CoveKit/`：接口层和单元测试。`App/`：界面。
-- `.github/workflows/apple.yml`：PR 上先在 Linux 跑 `CoveKit` 测试，过了再在 mac（`xcode-27`）上编译 App。mac 没分到机器由 `rerun-stranded.yml` 自动重跑，不手动重跑。
-- 合并用 squash。发版和 TestFlight 还没接，做法照 Beam。
+- `.github/workflows/apple.yml`：Plan 决定干什么，PR 上先在 Linux 跑 `CoveKit` 测试，过了再在 mac（`xcode-27`）上编译 App。mac 没分到机器由 `rerun-stranded.yml` 自动重跑，不手动重跑。
+- 合并用 squash。App 改动合进 main 后马上 `gh workflow run apple.yml --ref main`：打免签 IPA、发 GitHub Release、传 TestFlight；先看 main 上有没有已经包含这个提交的一轮。版本号自动加一，build 号是 run_number。
+- 要给用户先试的 PR 在分支上 `gh workflow run apple.yml --ref <分支> -f testflight=true`，把 build 号和“要试”清单发给用户。不打预览包。
+- 签名钥匙在仓库 Secrets（`ASC_*`、`APPLE_TEAM_ID`），本机副本在 `~/.config/appstoreconnect/`。`scripts/asc-dev-certs.py` 从 Beam 搬来，清理云端签名时自动建的开发证书。
