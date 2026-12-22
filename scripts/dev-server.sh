@@ -16,6 +16,8 @@ fi
 stop "$port"; sleep 1
 if ss -ltn | grep -q ":$port\b"; then echo "端口 $port 被占用" >&2; exit 1; fi
 rm -rf "$run"; mkdir -p "$run/data"
+# 数据存在程序所在目录，所以每台实例用自己的一份程序，清空才真的清空。
+cp "$bin/cloudreve" "$run/cloudreve"
 printf '[System]\nMode = master\nListen = 127.0.0.1:%s\n' "$port" > "$run/data/conf.ini"
-(cd "$run" && exec setsid nohup "$bin/cloudreve" -c "$run/data/conf.ini" > server.log 2>&1 < /dev/null) & echo $! > "$root/$port.pid"
+(cd "$run" && exec setsid nohup ./cloudreve -c "$run/data/conf.ini" > server.log 2>&1 < /dev/null) & echo $! > "$root/$port.pid"
 node "$(dirname "$0")/dev-server-setup.mjs" "http://127.0.0.1:$port"
