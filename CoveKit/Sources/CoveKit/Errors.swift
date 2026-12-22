@@ -13,6 +13,12 @@ public enum CloudreveError: Error, Equatable, Sendable {
     case incompleteDownload
     /// 接口通，但放文件的那个地址连不上：多半是服务器的“站点地址”或对象存储没设对。
     case contentUnreachable(host: String)
+    /// 对象存储拒绝，`code` 是它给的错误名或状态码。
+    case storage(code: String)
+    /// 这种存储还传不了。
+    case unsupportedStorage(String)
+    /// 传完了，但服务器上看不到这个文件。
+    case uploadNotConfirmed
     /// 手机空间不够，还差这么多字节。
     case notEnoughSpace(missing: Int64)
 
@@ -28,6 +34,9 @@ public enum CloudreveError: Error, Equatable, Sendable {
         case .incompleteDownload: "文件没有下载完整，请重试"
         case .contentUnreachable(let host): "连不上存放文件的地址（\(host)），请检查网络或服务器的站点地址"
         case .notEnoughSpace(let missing): "手机空间不够，还差 \(ByteCountFormatter.string(fromByteCount: missing, countStyle: .file))"
+        case .uploadNotConfirmed: "服务器没有确认收到，请重试"
+        case .storage(let code): "存储空间那边出错了（\(code)）"
+        case .unsupportedStorage(let type): "还不支持往这种存储上传（\(type)）"
         case .server(let code, let message, _):
             switch code {
             case 403, 40007: "没有权限这样做"
@@ -41,6 +50,10 @@ public enum CloudreveError: Error, Equatable, Sendable {
             case 40026, 40027: "图片验证码不对，请重新输入"
             case 40052: "这个名字不能用，换一个试试"
             case 40051: "网盘空间不够了"
+            case 413: "服务器限制了单次上传的大小，请调大反向代理的限制"
+            case 40011: "上传已过期，请重试"
+            case 40049: "文件太大，超过了服务器的限制"
+            case 40050: "服务器不允许这种类型的文件"
             case 40077: "文件内容已经不在了"
             case 40073: "文件正在被别处使用，请稍后再试"
             case 40081: "有几项没有成功"

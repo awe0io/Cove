@@ -33,17 +33,27 @@ struct MeView: View {
                     LabeledContent("服务器", value: account.server.display)
                 }
                 Section {
+                    NavigationLink {
+                        TransfersView(uploads: account.uploads).hidesTabBarWithTransition()
+                    } label: {
+                        LabeledContent("传输", value: account.uploads.summary)
+                    }
                     NavigationLink("回收站") { TrashView(account: account) }
                 }
                 Section {
                     Button("退出登录", role: .destructive) { isConfirmingSignOut = true }
-                        .confirmationDialog("退出后要重新输入密码才能登录。", isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
+                        .confirmationDialog(signOutWarning, isPresented: $isConfirmingSignOut, titleVisibility: .visible) {
                             Button("退出登录", role: .destructive) { app.signOut() }
                         }
                 }
             }
             .task { capacity = try? await account.client.capacity() }
         }
+    }
+
+    private var signOutWarning: String {
+        let count = account.uploads.items.count { $0.stage != .done }
+        return count > 0 ? "还有 \(count) 项没传完，退出后会取消。" : "退出后要重新输入密码才能登录。"
     }
 
     private var storage: some View {

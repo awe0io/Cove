@@ -1,4 +1,5 @@
 import CoveKit
+import PhotosUI
 import SwiftUI
 
 struct FilesView: View {
@@ -23,6 +24,9 @@ private struct FolderView: View {
     @State private var isShowingTrash = false
     @State private var preview: FilePreview?
     @State private var info: RemoteFile?
+    @State private var isPickingPhotos = false
+    @State private var isPickingFiles = false
+    @State private var photos: [PhotosPickerItem] = []
     @AppStorage("fileOrderKey") private var orderKey = FileOrder.Key.name
     @AppStorage("fileOrderAscending") private var ascending = true
     @Environment(\.scenePhase) private var scenePhase
@@ -37,7 +41,8 @@ private struct FolderView: View {
     }
 
     var body: some View {
-        let files = actions.visible(model.files)
+        let files = actions.visible(model.files).filter { !account.uploads.isOwnPlaceholder($0) }
+        let uploading = account.uploads.unfinished(in: model.uri)
         let creating = actions.newFolders(in: model.uri)
         List(selection: selectedIDs) {
             if let problem = model.problem, model.hasLoaded {
@@ -45,6 +50,7 @@ private struct FolderView: View {
             }
             Section {
                 ForEach(creating) { NewFolderRow(folder: $0).selectionDisabled() }
+                ForEach(uploading) { UploadRow(item: $0, uploads: account.uploads).selectionDisabled() }
                 ForEach(files) { file in
                     row(file, among: files).task(id: model.revision) {
                         if file.id == files.last?.id { await model.loadMore() }
@@ -57,12 +63,13 @@ private struct FolderView: View {
         .environment(\.editMode, .constant(selection == nil ? .inactive : .active))
         .animation(Motion.standard(reduceMotion), value: files.map(\.id))
         .animation(Motion.standard(reduceMotion), value: creating.map(\.id))
+        .animation(Motion.standard(reduceMotion), value: uploading.map(\.id))
         .animation(Motion.standard(reduceMotion), value: selection == nil)
         .contentMargins(.top, 8, for: .scrollContent)
         .overlay {
             FolderPlaceholder(
-                model: model, isEmpty: files.isEmpty && creating.isEmpty,
-                emptyTitle: "这里还没有文件", emptyImage: "folder", emptyHint: "在网页上传后，这里会显示出来。"
+                model: model, isEmpty: files.isEmpty && creating.isEmpty && uploading.isEmpty,
+                emptyTitle: "这里还没有文件", emptyImage: "folder", emptyHint: canUpload ? "点右上角的加号上传。" : "别人放进来的文件会显示在这里。"
             )
         }
         .navigationTitle(selection.map { $0.ids.isEmpty ? "选择项目" : "已选 \($0.ids.count) 项" } ?? title)
@@ -70,6 +77,17 @@ private struct FolderView: View {
         .navigationBarBackButtonHidden(selection != nil)
         .toolbar { toolbar(files) }
         .modifier(NameAlert(prompt: $namePrompt))
+        .photosPicker(
+            isPresented: $isPickingPhotos, selection: $photos, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
+        )
+        .onChange(of: photos) {
+            guard !photos.isEmpty else { return }
+            account.uploads.add(photos, to: model.uri)
+            photos = []
+        }
+        .fileImporter(isPresented: $isPickingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            if let urls = try? result.get() { account.uploads.add(urls, to: model.uri) }
+        }
         .fullScreenCover(item: $preview) { PreviewView(preview: $0, account: account) }
         .sheet(item: $info) { FileInfoView(file: $0) }
         .navigationDestination(isPresented: $isShowingTrash) { TrashView(account: account) }
@@ -86,6 +104,8 @@ private struct FolderView: View {
     }
 
     private var actions: FileActions { account.actions }
+    private var canUpload: Bool { model.folder?.can(.uploadFile) == true }
+    private var canCreateFolder: Bool { model.folder?.can(.createFile) == true }
     private var order: FileOrder { FileOrder(key: orderKey, ascending: ascending) }
 
     /// 只认自己这一页的多选。
@@ -161,11 +181,19 @@ private struct FolderView: View {
                 Button("完成", systemImage: "checkmark") { actions.selection = nil }
             }
         } else {
-            if model.folder?.can(.createFile) == true {
+            if canUpload || canCreateFolder {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("新建文件夹", systemImage: "folder.badge.plus") {
-                        namePrompt = NamePrompt(title: "新建文件夹", action: "创建", initial: "") {
-                            actions.createFolder(named: $0, in: model.uri)
+                    Menu("添加", systemImage: "plus") {
+                        if canUpload {
+                            Button("上传照片和视频", systemImage: "photo.on.rectangle") { isPickingPhotos = true }
+                            Button("上传文件", systemImage: "doc") { isPickingFiles = true }
+                        }
+                        if canCreateFolder {
+                            Button("新建文件夹", systemImage: "folder.badge.plus") {
+                                namePrompt = NamePrompt(title: "新建文件夹", action: "创建", initial: "") {
+                                    actions.createFolder(named: $0, in: model.uri)
+                                }
+                            }
                         }
                     }
                 }

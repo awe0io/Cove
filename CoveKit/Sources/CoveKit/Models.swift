@@ -51,7 +51,7 @@ public struct RemoteFile: Decodable, Hashable, Sendable, Identifiable {
     public func can(_ capability: FileCapability) -> Bool { self.capability?.contains(capability.rawValue) ?? false }
 }
 
-public struct StoragePolicy: Decodable, Hashable, Sendable {
+public struct StoragePolicy: Codable, Hashable, Sendable {
     public let id: String
     public let type: String
     public let maxSize: Int64

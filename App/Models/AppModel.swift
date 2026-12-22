@@ -10,6 +10,7 @@ import Observation
     let client: CloudreveClient
     let actions: FileActions
     let files: FileCache
+    let uploads: UploadCenter
     fileprivate let session: TokenSession
 
     fileprivate init(_ account: StoredAccount, changed: @escaping @MainActor @Sendable (UUID, TokenPair?) -> Void) {
@@ -25,7 +26,10 @@ import Observation
         )
         client = anonymous.authenticated(by: session)
         actions = FileActions(client: client)
-        files = FileCache(client: client, userID: account.user.id)
+        // 同一台服务器的同一个人，重新登录后还是这份缓存和上传队列。
+        let key = "\(server.url.host() ?? "")-\(server.url.port ?? 0)-\(user.id)"
+        files = FileCache(client: client, storageKey: key)
+        uploads = UploadCenter(client: client, actions: actions, storageKey: key)
     }
 }
 
@@ -54,9 +58,11 @@ import Observation
         self.account = nil
         store.clear()
         account.files.close()
+        let cancelUploads = account.uploads.close()
         Task {
             // 还在等撤销的删除先发出去，令牌作废后就没机会了。
             await account.actions.settle()
+            await cancelUploads()
             // 通知服务器作废；连不上也不拦着退出。
             guard let token = await account.session.end() else { return }
             try? await CloudreveClient(server: account.server).signOut(refreshToken: token)
@@ -76,6 +82,7 @@ import Observation
             self.account = nil
             store.clear()
             account.files.close()
+            account.uploads.suspend()
             signInNotice = CloudreveError.signedOut.userMessage
         }
     }
