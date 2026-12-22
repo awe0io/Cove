@@ -34,10 +34,10 @@ private struct FolderView: View {
             if let problem = model.problem, model.hasLoaded { retryRow(problem) }
             Section {
                 ForEach(model.files) { file in
-                    row(file).task { await model.loadMore(after: file) }
+                    row(file).task(id: model.revision) { await model.loadMore(after: file) }
                 }
             } footer: {
-                if model.isLoading, model.hasLoaded { ProgressView().frame(maxWidth: .infinity) }
+                if model.isLoadingMore { ProgressView().frame(maxWidth: .infinity) }
             }
         }
         .contentMargins(.top, 8, for: .scrollContent)
@@ -46,15 +46,16 @@ private struct FolderView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { sortMenu } }
         .task {
-            model.order = FileOrder(key: orderKey, ascending: ascending)
-            await model.reload()
+            await model.keepFresh { UIApplication.shared.applicationState == .active }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, model.hasLoaded { Task { await model.reload() } }
         }
-        .onChange(of: orderKey) { model.order = FileOrder(key: orderKey, ascending: ascending) }
-        .onChange(of: ascending) { model.order = FileOrder(key: orderKey, ascending: ascending) }
+        // 第一次进来、返回这一页、换排序时都从这里取。
+        .task(id: order) { await model.load(by: order) }
     }
+
+    private var order: FileOrder { FileOrder(key: orderKey, ascending: ascending) }
 
     @ViewBuilder private func row(_ file: RemoteFile) -> some View {
         if file.isFolder {

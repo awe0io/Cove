@@ -11,9 +11,12 @@ import Observation
     /// 出错时留着已有的内容，只在顶上放一行。
     private(set) var problem: String?
 
-    var order: FileOrder {
-        didSet { if order != oldValue { Task { await reload() } } }
-    }
+    /// 正在取下一页（后台刷新不算，免得列表底下每隔一会儿转一次圈）。
+    private(set) var isLoadingMore = false
+    /// 每次换上新内容加一。列表最后一行靠它再问一次要不要翻页，翻页被刷新打断也接得上。
+    private(set) var revision = 0
+
+    private(set) var order: FileOrder
 
     @ObservationIgnored private let client: CloudreveClient
     @ObservationIgnored private var next: PageCursor?
@@ -26,11 +29,29 @@ import Observation
         self.order = order
     }
 
+    func load(by order: FileOrder) async {
+        self.order = order
+        await reload()
+    }
+
+    /// 停在这一页时定时刷新，别处的改动也能看到；连不上就越等越久。离开这一页时任务会被取消。
+    func keepFresh(isActive: @MainActor () -> Bool) async {
+        var wait = 30
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            guard isActive(), !isLoading else { continue }
+            await reload()
+            wait = problem == nil ? 30 : min(wait * 2, 240)
+        }
+    }
+
     /// 重新取已经显示的那么多页，内容整体换上，不先清空，滚动位置不跳。
     func reload() async {
         generation += 1
         let current = generation
         isLoading = true
+        isLoadingMore = false
         do {
             var fresh: [RemoteFile] = []
             var cursor: PageCursor?
@@ -46,6 +67,7 @@ import Observation
             hasLoaded = true
             problem = nil
             isLoading = false
+            revision += 1
         } catch {
             finish(current, with: error)
         }
@@ -55,6 +77,7 @@ import Observation
         guard file.id == files.last?.id, let next, !isLoading else { return }
         let current = generation
         isLoading = true
+        isLoadingMore = true
         do {
             let page = try await client.list(uri, cursor: next, order: order)
             guard current == generation else { return }
@@ -62,6 +85,8 @@ import Observation
             self.next = page.pagination.next
             problem = nil
             isLoading = false
+            isLoadingMore = false
+            revision += 1
         } catch {
             finish(current, with: error)
         }
@@ -70,6 +95,7 @@ import Observation
     private func finish(_ current: Int, with error: any Error) {
         guard current == generation else { return }
         isLoading = false
+        isLoadingMore = false
         if error is CancellationError { return }
         problem = (error as? CloudreveError)?.userMessage ?? CloudreveError.unreachable.userMessage
     }
