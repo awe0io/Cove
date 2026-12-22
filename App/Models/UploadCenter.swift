@@ -265,7 +265,11 @@ import SwiftUI
     /// 从停下的地方往下走，直到服务器上看得到这个文件。
     private func advance(_ id: UUID) async throws -> RemoteFile {
         guard var item = item(id) else { throw CancellationError() }
-        if let session = item.session, session.isExpired() { throw SessionLost() }
+        if let session = item.session, session.isExpired() {
+            // 可能 App 没在运行时就传完了，隔了很久才打开。先看文件在不在，别重传、更别和它重名。
+            if let file = try await client.uploadedFile(item.uri, size: item.size, replacing: item.replacing) { return file }
+            throw SessionLost()
+        }
         if item.session == nil { item = try await open(item) }
         guard let session = item.session, let route = session.route else { throw CancellationError() }
 
