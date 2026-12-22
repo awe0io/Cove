@@ -58,10 +58,11 @@ import Observation
         self.account = nil
         store.clear()
         account.files.close()
+        let cancelUploads = account.uploads.close()
         Task {
             // 还在等撤销的删除先发出去，令牌作废后就没机会了。
             await account.actions.settle()
-            await account.uploads.close()
+            await cancelUploads()
             // 通知服务器作废；连不上也不拦着退出。
             guard let token = await account.session.end() else { return }
             try? await CloudreveClient(server: account.server).signOut(refreshToken: token)

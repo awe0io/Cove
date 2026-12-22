@@ -107,6 +107,18 @@ import Observation
         BackgroundTime.run { await self.settle() }
     }
 
+    /// 上传要在服务器上占位时用：和别的改动排同一队。正等着删除同一个文件的，先真的删掉；
+    /// 不相干的删除不受影响，照样留够撤销的时间。发出去就不会半路取消。
+    func inOrder<Value: Sendable>(for uri: CloudreveURI, _ work: @escaping @MainActor () async throws -> Value) async throws -> Value {
+        if deletion?.files.contains(where: { $0.uri == uri }) == true { commitDeletion() }
+        let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Value, any Error>, Never>) in
+            append { _ in
+                do { continuation.resume(returning: .success(try await work())) } catch { continuation.resume(returning: .failure(error)) }
+            }
+        }
+        return try result.get()
+    }
+
     /// 传好了一个文件，马上放进正开着的列表。
     func uploaded(_ file: RemoteFile, to folder: CloudreveURI) {
         for model in folders.allObjects where model.uri == folder { model.place(file) }
@@ -219,6 +231,10 @@ import Observation
     private func enqueue(_ work: @escaping @MainActor (FileActions) async -> Void) {
         // 先把等着的删除发出去，次序和用户点的一致。
         commitDeletion()
+        append(work)
+    }
+
+    private func append(_ work: @escaping @MainActor (FileActions) async -> Void) {
         let previous = queue
         unfinished += 1
         queue = Task {

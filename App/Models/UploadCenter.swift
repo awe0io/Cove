@@ -139,7 +139,6 @@ import SwiftUI
 
     func retry(_ item: UploadItem) {
         guard case .failed = item.stage else { return }
-        abandonSession(item)
         update(item.id) { $0.reset() }
         pump()
     }
@@ -197,14 +196,16 @@ import SwiftUI
         uploader.cancelAll()
     }
 
-    /// 退出登录：全停，趁令牌还有效把服务器上的占位清掉，再删本机文件。
-    func close() async {
+    /// 退出登录：当场停掉并删光本机的队列，同一个账号马上再登录也碰不到旧的。
+    /// 返回的那一步去清服务器上的占位，要趁令牌还有效时做。
+    func close() -> @MainActor () async -> Void {
         suspend()
-        for item in items where item.stage != .done {
-            if let session = item.session { try? await client.cancelUpload(session, of: item.uri) }
-        }
+        let unfinished = items.filter { $0.stage != .done }
         items = []
         try? FileManager.default.removeItem(at: root)
+        return { [client] in
+            for item in unfinished { await Self.cancel(item, client) }
+        }
     }
 
     // MARK: 一个文件从头到尾
@@ -237,7 +238,6 @@ import SwiftUI
             } catch is CancellationError {
                 return
             } catch is SessionLost {
-                abandonSession(item)
                 if hasRestarted { return fail(id, CloudreveError.server(code: 40011, message: "")) }
                 hasRestarted = true
                 update(id) { $0.reset() }
@@ -301,19 +301,26 @@ import SwiftUI
         guard let policy = try await client.list(item.folder, pageSize: 1).storagePolicy else { throw CloudreveError.invalidResponse(status: 200) }
         if policy.maxSize > 0, item.size > policy.maxSize { throw CloudreveError.server(code: 40049, message: "") }
         let overwriting = item.resolution == .overwrite
-        let replacing = try await (overwriting ? existingVersion(item.uri) : nil)
-        // 单开一个任务：中途取消也要等到会话编号，不然服务器上会留一个没人管的占位。
-        let session = try await Task { [client] in
-            try await client.createUpload(
+        // 发出去就要等到会话编号，中途取消也一样，不然服务器上会留一个没人管的占位。
+        let (session, replacing) = try await actions.inOrder(for: item.uri) { [client] in
+            if let stale = item.stale {
+                do { try await client.cancelUpload(stale, of: item.uri) } catch CloudreveError.unreachable {
+                    throw CloudreveError.unreachable
+                } catch {}
+            }
+            let replacing = try await (overwriting ? Self.version(of: item.uri, client) : nil)
+            let session = try await client.createUpload(
                 to: item.uri, size: item.size, lastModified: item.lastModified, policyID: policy.id, overwriting: overwriting
             )
-        }.value
+            return (session, replacing)
+        }
         guard !Task.isCancelled, self.item(item.id) != nil else {
             Task { [client] in try? await client.cancelUpload(session, of: item.uri) }
             throw CancellationError()
         }
         update(item.id) {
             $0.session = session
+            $0.stale = nil
             $0.replacing = replacing
             $0.finished = [:]
             $0.stage = .uploading
@@ -321,7 +328,7 @@ import SwiftUI
         return self.item(item.id) ?? item
     }
 
-    private func existingVersion(_ uri: CloudreveURI) async throws -> String? {
+    private static func version(of uri: CloudreveURI, _ client: CloudreveClient) async throws -> String? {
         do { return try await client.info(uri).primaryEntity } catch let error as CloudreveError where error.code == 40016 { return nil }
     }
 
@@ -434,8 +441,12 @@ import SwiftUI
     }
 
     private func abandonSession(_ item: UploadItem) {
-        guard let session = item.session, item.stage != .done else { return }
-        Task { [client] in try? await client.cancelUpload(session, of: item.uri) }
+        guard item.stage != .done else { return }
+        Task { [client] in await Self.cancel(item, client) }
+    }
+
+    private static func cancel(_ item: UploadItem, _ client: CloudreveClient) async {
+        for session in [item.session, item.stale].compactMap(\.self) { try? await client.cancelUpload(session, of: item.uri) }
     }
 
     /// 等几秒再试；网络恢复或回到前台就提前醒。

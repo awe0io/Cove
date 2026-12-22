@@ -29,6 +29,8 @@ struct UploadItem: Codable, Identifiable, Equatable, Sendable {
     /// “保留两者”已经试到第几个。
     var copyNumber = 0
     var session: UploadSession?
+    /// 作废了、服务器上的占位还没清掉的会话。重开之前要先清，不然会和自己重名。
+    var stale: UploadSession?
     /// 覆盖前的版本编号，核对时用来认出新版本。
     var replacing: String?
     /// 传好的块：序号 → ETag（没有的存空串）。
@@ -63,6 +65,7 @@ struct UploadItem: Codable, Identifiable, Equatable, Sendable {
     /// 从头来过。
     mutating func reset() {
         stage = .waiting
+        stale = session ?? stale
         session = nil
         replacing = nil
         finished = [:]

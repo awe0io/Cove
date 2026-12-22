@@ -90,14 +90,21 @@ final class BackgroundUploader: NSObject, URLSessionDataDelegate, @unchecked Sen
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let key = task.taskDescription else { return }
         let response = task.response as? HTTPURLResponse
-        let (continuation, body) = lock.withLock { (waiting.removeValue(forKey: key), bodies.removeValue(forKey: task.taskIdentifier) ?? Data()) }
-        if error == nil, let response {
-            let reply = Reply(status: response.statusCode, etag: response.value(forHTTPHeaderField: "ETag"), body: body)
-            if let continuation { continuation.resume(returning: reply) } else { lock.withLock { unclaimed[key] = reply } }
-            return
+        // 有人等就交给他，没人等就存着：要在同一次加锁里决定，不然正好这时来等的人会永远等下去。
+        let (continuation, result) = lock.withLock { () -> (CheckedContinuation<Reply, any Error>?, Result<Reply, any Error>) in
+            let body = bodies.removeValue(forKey: task.taskIdentifier) ?? Data()
+            let result: Result<Reply, any Error>
+            if error == nil, let response {
+                result = .success(Reply(status: response.statusCode, etag: response.value(forHTTPHeaderField: "ETag"), body: body))
+            } else if (error as? URLError)?.code == .cancelled {
+                result = .failure(CancellationError())
+            } else {
+                result = .failure(CloudreveError.unreachable)
+            }
+            if let continuation = waiting.removeValue(forKey: key) { return (continuation, result) }
+            if case .success(let reply) = result { unclaimed[key] = reply } else { dropped.insert(key) }
+            return (nil, result)
         }
-        guard let continuation else { return lock.withLock { _ = dropped.insert(key) } }
-        let isCancelled = (error as? URLError)?.code == .cancelled
-        continuation.resume(throwing: isCancelled ? CancellationError() : CloudreveError.unreachable)
+        continuation?.resume(with: result)
     }
 }
