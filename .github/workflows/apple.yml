@@ -1,0 +1,58 @@
+name: Apple
+
+# 接口层的单元测试在 Linux 上跑，几分钟出结果；App 在一台 mac 上给模拟器编译。
+# 发版和 TestFlight 等第一个能用的版本再加（照 Beam 的 apple.yml）。
+on:
+  pull_request:
+    paths:
+      - "App/**"
+      - "CoveKit/**"
+      - "project.yml"
+      - ".github/workflows/apple.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+jobs:
+  kit:
+    name: CoveKit tests
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --package-path CoveKit
+
+  # 接口层测试过了才去排 mac。
+  app:
+    name: Build app
+    needs: kit
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: brew install xcodegen && xcodegen generate
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Cove.xcodeproj \
+            -scheme Cove \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            build | { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }

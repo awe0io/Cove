@@ -1,0 +1,55 @@
+name: Cove
+options:
+  minimumXcodeGenVersion: 2.42.0
+  developmentLanguage: zh-Hans
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+packages:
+  CoveKit:
+    path: CoveKit
+targets:
+  Cove:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: CoveKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.awe0.cove
+        PRODUCT_NAME: Cove
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: Generated/Cove-Info.plist
+      properties:
+        CFBundleDisplayName: Cove
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSApplicationCategoryType: public.app-category.productivity
+        UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: 连接你放在家里或公司局域网中的 Cloudreve 服务器。
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+schemes:
+  Cove:
+    build:
+      targets:
+        Cove: all
