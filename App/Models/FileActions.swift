@@ -63,6 +63,9 @@ import UIKit
 
     func newFolders(in folder: CloudreveURI) -> [NewFolder] { newFolders.filter { $0.uri.parent == folder } }
 
+    /// 正在上传的还没传完；正在改名的地址马上要变，拿旧地址去删、去移会落空。都先不让动。
+    func canAct(on file: RemoteFile) -> Bool { !file.isUploading && newNames[file.id] == nil }
+
     // MARK: 删除
 
     func delete(_ files: [RemoteFile]) {
@@ -191,17 +194,21 @@ import UIKit
         isEmptyingTrash = true
         enqueue { [client] actions in
             do {
-                var all: [CloudreveURI] = []
+                var all: [RemoteFile] = []
                 var cursor: PageCursor?
                 repeat {
                     let page = try await client.list(.trash, cursor: cursor, pageSize: 200)
-                    all += page.files.map(\.uri)
+                    all += page.files
                     cursor = page.pagination.next
                 } while cursor != nil
                 var stuck = BatchFailures()
                 for start in stride(from: 0, to: all.count, by: 200) {
                     let batch = Array(all[start..<min(start + 200, all.count)])
-                    stuck.merge(try await client.purge(batch).filter { $0.value != 40016 }) { $1 }
+                    let failures = try await client.purge(batch.map(\.uri)).filter { $0.value != 40016 }
+                    // 删成一批就拿掉一批，后面断网了也不会还显示着已经没了的。
+                    let gone = Set(batch.filter { failures[$0.uri] == nil }.map(\.id))
+                    actions.folders.allObjects.forEach { $0.remove(gone) }
+                    stuck.merge(failures) { $1 }
                 }
                 actions.report("没能彻底删除", stuck)
             } catch {

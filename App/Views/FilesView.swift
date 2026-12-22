@@ -106,12 +106,12 @@ private struct FolderView: View {
         }
         // 正在改名的文件夹地址马上要变，先别进去。
         .disabled(newName != nil)
-        .selectionDisabled(file.isUploading)
+        .selectionDisabled(!actions.canAct(on: file))
         .contextMenu {
-            if selection == nil, !file.isUploading { menu(for: file) }
+            if selection == nil, actions.canAct(on: file) { menu(for: file) }
         }
         .swipeActions(edge: .trailing) {
-            if file.canTrash {
+            if file.canTrash, actions.canAct(on: file) {
                 Button("删除", systemImage: "trash", role: .destructive) { actions.delete([file]) }
             }
         }
@@ -141,7 +141,7 @@ private struct FolderView: View {
 
     @ToolbarContentBuilder private func toolbar(_ files: [RemoteFile]) -> some ToolbarContent {
         if let selection {
-            let all = Set(files.filter { !$0.isUploading }.map(\.id))
+            let all = Set(files.filter(actions.canAct).map(\.id))
             ToolbarItem(placement: .topBarLeading) {
                 Button(selection.ids == all ? "取消全选" : "全选") {
                     selection.ids = selection.ids == all ? [] : all
