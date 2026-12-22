@@ -82,6 +82,8 @@ import Observation
         }
     }
 
+    var hasMore: Bool { next != nil }
+
     func loadMore() async {
         guard let next, !isLoading, loadedOrder == order else { return }
         let current = generation

@@ -38,6 +38,7 @@ struct MeView: View {
                     } label: {
                         LabeledContent("传输", value: account.uploads.summary)
                     }
+                    NavigationLink("我的分享") { SharesView(shares: account.shares).hidesTabBarWithTransition() }
                     NavigationLink("回收站") { TrashView(account: account) }
                 }
                 Section {
